@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GEOHOLO - Interactive 3D Geometry Learning System</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>GEOHOLO</h1>
+      <p>Interactive 3D Geometry Learning System</p>
+    </header>
+
+    <main>
+      <section class="viewer">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <h2 style="margin: 0;">3D Geometry Explorer</h2>
+          <button id="holoBtn" style="background: #8b5cf6; border: none; padding: 8px 14px; border-radius: 6px; color: white; font-weight: bold; cursor: pointer;">
+            🔮 Enable Hologram Mode
+          </button>
+        </div>
+        <div id="canvas-container"></div>
+        <p id="viewerHint">Drag to rotate. Scroll to zoom.</p>
+      </section>
+
+      <section class="controls">
+        <h2>Control Panel</h2>
+
+        <!-- Geometry Selector -->
+        <div class="control-group" style="margin-bottom: 15px;">
+          <label style="color: #38bdf8; font-weight: bold;">Select Geometry:</label>
+          <select id="geometrySelect" style="width: 100%; padding: 8px; background: #1e293b; color: white; border: 1px solid #475569; border-radius: 6px; margin-top: 5px;">
+            <option value="cube">Cube (a)</option>
+            <option value="cuboid">Cuboid (l, w, h)</option>
+            <option value="cylinder">Cylinder (r, h)</option>
+            <option value="cone">Cone (r, h)</option>
+            <option value="pyramid">Square Pyramid (a, h)</option>
+            <option value="triangular-prism">Triangular Prism (b, len, h)</option>
+            <option value="sphere">Sphere (r)</option>
+          </select>
+        </div>
+
+        <!-- Dynamic Parameter Sliders -->
+        <div id="groupParam1" class="control-group">
+          <label id="labelParam1">Length (l): <span id="val1">2.0</span></label>
+          <input type="range" id="slider1" min="1" max="5" step="0.5" value="2">
+        </div>
+
+        <div id="groupParam2" class="control-group" style="margin-top: 10px;">
+          <label id="labelParam2">Width (w): <span id="val2">2.0</span></label>
+          <input type="range" id="slider2" min="1" max="5" step="0.5" value="2">
+        </div>
+
+        <div id="groupParam3" class="control-group" style="margin-top: 10px;">
+          <label id="labelParam3">Height (h): <span id="val3">2.0</span></label>
+          <input type="range" id="slider3" min="1" max="5" step="0.5" value="2">
+        </div>
+
+        <!-- Cube Split Separation Control -->
+        <div id="splitGroup" class="control-group" style="margin-top: 15px; display: none; background: rgba(56, 189, 248, 0.05); padding: 8px; border-radius: 6px; border: 1px dashed #38bdf8;">
+          <label>Split Separation (Cube Cut): <span id="splitVal" class="text-sky-400 font-bold">0.0</span></label>
+          <input type="range" id="splitSlider" min="0" max="2" step="0.1" value="0" class="w-full accent-sky-500 cursor-pointer">
+        </div>
+
+        <!-- Net Unfolding Control -->
+        <div id="unfoldSliderGroup" class="control-group" style="margin-top: 15px; display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+            <label style="font-size: 0.9rem; color: #38bdf8;">Unfold Progress: <span id="unfoldVal">0%</span></label>
+            <button id="unfoldBtn" style="font-size: 0.75rem; padding: 3px 8px; background: #0284c7; color: white; border: none; border-radius: 4px; cursor: pointer;">
+              📦 Unfold Net
+            </button>
+          </div>
+          <input type="range" id="unfoldSlider" min="0" max="1" step="0.02" value="0">
+        </div>
+
+        <!-- Mathematical Formula Box -->
+        <div class="formula-box" style="margin-top: 15px; padding: 10px; background: rgba(0,0,0,0.2); border-radius: 6px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+            <p style="font-size: 0.9rem; color: #38bdf8; margin: 0;"><strong>Formula & Status:</strong></p>
+            <button id="quizBtn" style="font-size: 0.75rem; padding: 3px 8px; background: #334155; color: #e2e8f0; border: none; border-radius: 4px; cursor: pointer;">
+              Hide Answers
+            </button>
+          </div>
+          <p id="statusText" style="font-size: 0.85rem; color: #fbbf24; margin-bottom: 4px;">Status: Intact Shape</p>
+          <p id="formulaText" style="font-size: 0.85rem;">Volume = l × w × h | Area = 2(lw + wh + lh)</p>
+        </div>
+
+        <div style="margin-top: 15px;">
+          <button id="rotateBtn">Stop Rotation</button>
+          <button id="resetBtn">Reset View</button>
+        </div>
+
+        <h2>Mathematical Analysis</h2>
+        <p>Total Volume: <strong id="volume">8.00</strong></p>
+        <p>Total Surface Area: <strong id="area">24.00</strong></p>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

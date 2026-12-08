@@ -129,17 +129,15 @@ let sandboxParts = [];
 let selectedPartId = null;
 const partGroupMap = new Map();
 
+// Raycaster + Camera-facing Plane Drag State
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
-const dragRightVec = new THREE.Vector3();
-const dragUpVec = new THREE.Vector3();
-const dragForwardVec = new THREE.Vector3();
-const dragStartPos = new THREE.Vector3();
+const dragPlane = new THREE.Plane();
+const cameraNormal = new THREE.Vector3();
+const hitPoint = new THREE.Vector3();
+const startHitPoint = new THREE.Vector3();
+const startPartPos = new THREE.Vector3();
 let draggingPartId = null;
-let dragStartClientX = 0;
-let dragStartClientY = 0;
-let dragWorldPerPixelX = 0.01;
-let dragWorldPerPixelY = 0.01;
 
 const modelRoot = new THREE.Group();
 scene.add(modelRoot);
@@ -1313,7 +1311,7 @@ function setAppMode(nextMode) {
     sandboxModePanel.style.display = 'block';
     modeToggleBtn.textContent = '📐 Single Shape';
     modeToggleBtn.className = 'btn btn-success';
-    viewerHint.textContent = 'Sandbox Lab: Drag shapes in screen direction from any angle.';
+    viewerHint.textContent = 'Sandbox Lab: Drag shapes along camera plane from any angle.';
     if (sandboxParts.length === 0) {
       loadSandboxPreset('icecream');
       return;
@@ -1431,7 +1429,7 @@ bindSandboxNumber(labPosX, (p, v) => { p.pos.x = v; }, -8, 8, 0);
 bindSandboxNumber(labPosY, (p, v) => { p.pos.y = v; }, -8, 8, 0);
 bindSandboxNumber(labPosZ, (p, v) => { p.pos.z = v; }, -8, 8, 0);
 
-// View-aligned dragging
+// Raycaster + Camera-facing Plane Dragging
 function updatePointerNDC(event) {
   const rect = renderer.domElement.getBoundingClientRect();
   pointerNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -1448,29 +1446,26 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
     const hitPartId = resolveHitPartId(hits[0].object);
     const part = sandboxParts.find((p) => p.id === hitPartId);
     if (part) {
+      const prevSelected = selectedPartId;
       selectedPartId = part.id;
       draggingPartId = part.id;
       controls.enabled = false;
 
-      dragStartClientX = event.clientX;
-      dragStartClientY = event.clientY;
-      dragStartPos.set(part.pos.x, part.pos.y, part.pos.z);
-
-      camera.matrixWorld.extractBasis(dragRightVec, dragUpVec, dragForwardVec);
-      dragRightVec.normalize();
-      dragUpVec.normalize();
-
       const partWorldPos = new THREE.Vector3(part.pos.x, part.pos.y, part.pos.z);
-      const distToPart = Math.max(1, camera.position.distanceTo(partWorldPos));
-      const rect = renderer.domElement.getBoundingClientRect();
-      const fovRad = THREE.MathUtils.degToRad(camera.fov);
-      const viewHeight = 2 * Math.tan(fovRad / 2) * distToPart;
-      dragWorldPerPixelY = viewHeight / Math.max(1, rect.height);
-      dragWorldPerPixelX = dragWorldPerPixelY * camera.aspect;
+      startPartPos.copy(partWorldPos);
+
+      camera.getWorldDirection(cameraNormal);
+      dragPlane.setFromNormalAndCoplanarPoint(cameraNormal.clone().negate(), partWorldPos);
+
+      if (!raycaster.ray.intersectPlane(dragPlane, startHitPoint)) {
+        startHitPoint.copy(partWorldPos);
+      }
 
       renderSandboxUI();
       updateMathAndLabels();
-      rebuildModel();
+      if (prevSelected !== selectedPartId) {
+        rebuildModel();
+      }
     }
   }
 });
@@ -1480,24 +1475,28 @@ window.addEventListener('pointermove', (event) => {
   const part = sandboxParts.find((p) => p.id === draggingPartId);
   if (!part) return;
 
-  const deltaPxX = event.clientX - dragStartClientX;
-  const deltaPxY = event.clientY - dragStartClientY;
+  updatePointerNDC(event);
+  camera.updateMatrixWorld(true);
+  raycaster.setFromCamera(pointerNDC, camera);
 
-  const nextX = dragStartPos.x + dragRightVec.x * deltaPxX * dragWorldPerPixelX - dragUpVec.x * deltaPxY * dragWorldPerPixelY;
-  const nextY = dragStartPos.y + dragRightVec.y * deltaPxX * dragWorldPerPixelX - dragUpVec.y * deltaPxY * dragWorldPerPixelY;
-  const nextZ = dragStartPos.z + dragRightVec.z * deltaPxX * dragWorldPerPixelX - dragUpVec.z * deltaPxY * dragWorldPerPixelY;
+  if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+    const delta = hitPoint.clone().sub(startHitPoint);
+    const nextX = startPartPos.x + delta.x;
+    const nextY = startPartPos.y + delta.y;
+    const nextZ = startPartPos.z + delta.z;
 
-  part.pos.x = Number(Math.min(6, Math.max(-6, nextX)).toFixed(2));
-  part.pos.y = Number(Math.min(6, Math.max(-2, nextY)).toFixed(2));
-  part.pos.z = Number(Math.min(6, Math.max(-6, nextZ)).toFixed(2));
+    part.pos.x = Number(Math.min(6, Math.max(-6, nextX)).toFixed(2));
+    part.pos.y = Number(Math.min(6, Math.max(-2, nextY)).toFixed(2));
+    part.pos.z = Number(Math.min(6, Math.max(-6, nextZ)).toFixed(2));
 
-  labPosX.value = part.pos.x;
-  labPosY.value = part.pos.y;
-  labPosZ.value = part.pos.z;
+    labPosX.value = part.pos.x;
+    labPosY.value = part.pos.y;
+    labPosZ.value = part.pos.z;
 
-  const group = partGroupMap.get(part.id);
-  if (group) group.position.set(part.pos.x, part.pos.y, part.pos.z);
-  updateMathAndLabels();
+    const group = partGroupMap.get(part.id);
+    if (group) group.position.set(part.pos.x, part.pos.y, part.pos.z);
+    updateMathAndLabels();
+  }
 });
 
 window.addEventListener('pointerup', () => {
@@ -1611,7 +1610,7 @@ holoBtn.addEventListener('click', () => {
     scene.background = normalBgColor;
     gridHelper.visible = true;
     viewerHint.textContent = appMode === 'sandbox'
-      ? 'Sandbox Lab: Drag shapes in screen direction from any angle.'
+      ? 'Sandbox Lab: Drag shapes along camera plane from any angle.'
       : 'Drag to rotate. Scroll to zoom.';
   }
 });
@@ -1656,9 +1655,10 @@ window.addEventListener('load', () => {
   updateMathAndLabels();
 });
 
-// Quick Quiz Logic
+// Quick Quiz Logic ('current' shape vs 'random')
 let quizScore = 0;
 let quizAnswered = 0;
+let quizSourceMode = 'current'; // 'current' | 'random'
 let currentQuizItem = null;
 let checkedCurrentQuiz = false;
 
@@ -1667,10 +1667,7 @@ function randHalfStep(min, max) {
   return Number((min + Math.floor(Math.random() * (steps + 1)) * 0.5).toFixed(1));
 }
 
-function applyQuizShape(type, a1, a2, a3, split = 0) {
-  setAppMode('single');
-  currentType = type;
-  geometrySelect.value = type;
+function applyQuizParameters(a1, a2, a3, split = 0) {
   syncParameterControls(1, a1, true);
   syncParameterControls(2, a2, true);
   syncParameterControls(3, a3, true);
@@ -1685,63 +1682,47 @@ function applyQuizShape(type, a1, a2, a3, split = 0) {
   rebuildModel();
 }
 
+function applyQuizShape(type, a1, a2, a3, split = 0) {
+  setAppMode('single');
+  currentType = type;
+  geometrySelect.value = type;
+  applyQuizParameters(a1, a2, a3, split);
+}
+
 function createQuizQuestion() {
-  if (Math.random() < 0.65) {
-    const types = ['cube', 'cuboid', 'cylinder', 'cone', 'pyramid', 'triangular-prism', 'hemisphere'];
-    const type = types[Math.floor(Math.random() * types.length)];
-    const a1 = randHalfStep(1.0, 4.0);
-    const a2 = randHalfStep(1.5, 4.0);
-    const a3 = randHalfStep(1.5, 4.0);
-    applyQuizShape(type, a1, a2, a3, 0);
+  const allTypes = ['cube', 'cuboid', 'cylinder', 'cone', 'pyramid', 'triangular-prism', 'sphere', 'hemisphere'];
+  const targetType = quizSourceMode === 'current'
+    ? currentType
+    : allTypes[Math.floor(Math.random() * allTypes.length)];
 
-    if (type === 'cube') {
-      const ans = Math.pow(a1, 3);
-      return { kind: 'calc', tag: 'Calculation • Volume', prompt: `Cube side a = ${a1.toFixed(1)}. Find Volume V.`, answer: ans, tol: 0.15, tip: `V = ${a1.toFixed(1)}^3 = ${ans.toFixed(2)}` };
-    }
-    if (type === 'cuboid') {
-      const ans = a1 * a2 * a3;
-      return { kind: 'calc', tag: 'Calculation • Volume', prompt: `Cuboid l = ${a1.toFixed(1)}, w = ${a2.toFixed(1)}, h = ${a3.toFixed(1)}. Find V.`, answer: ans, tol: 0.15, tip: `V = ${ans.toFixed(2)}` };
-    }
-    if (type === 'cylinder') {
-      const ans = Math.PI * a1 * a1 * a3;
-      return { kind: 'calc', tag: 'Calculation • Volume', prompt: `Cylinder r = ${a1.toFixed(1)}, h = ${a3.toFixed(1)}. Find V.`, answer: ans, tol: 0.25, tip: `V = πr²h ≈ ${ans.toFixed(2)}` };
-    }
-    if (type === 'cone') {
-      const ans = (1 / 3) * Math.PI * a1 * a1 * a3;
-      return { kind: 'calc', tag: 'Calculation • Volume', prompt: `Cone r = ${a1.toFixed(1)}, h = ${a3.toFixed(1)}. Find V.`, answer: ans, tol: 0.2, tip: `V = (1/3)πr²h ≈ ${ans.toFixed(2)}` };
-    }
-    if (type === 'pyramid') {
-      const ans = (1 / 3) * a1 * a1 * a3;
-      return { kind: 'calc', tag: 'Calculation • Volume', prompt: `Pyramid base a = ${a1.toFixed(1)}, h = ${a3.toFixed(1)}. Find V.`, answer: ans, tol: 0.15, tip: `V = (1/3)a²h = ${ans.toFixed(2)}` };
-    }
-    if (type === 'triangular-prism') {
-      const ans = 0.5 * a1 * a3 * a2;
-      return { kind: 'calc', tag: 'Calculation • Volume', prompt: `Tri. Prism b = ${a1.toFixed(1)}, h = ${a3.toFixed(1)}, L = ${a2.toFixed(1)}. Find V.`, answer: ans, tol: 0.15, tip: `V = 0.5·b·h·L = ${ans.toFixed(2)}` };
-    }
-    const ans = (2 / 3) * Math.PI * Math.pow(a1, 3);
-    return { kind: 'calc', tag: 'Calculation • Volume', prompt: `Hemisphere r = ${a1.toFixed(1)}. Find V.`, answer: ans, tol: 0.2, tip: `V = (2/3)πr³ ≈ ${ans.toFixed(2)}` };
-  }
+  const a1 = randHalfStep(1.0, 4.0);
+  const a2 = randHalfStep(1.5, 4.0);
+  const a3 = randHalfStep(1.5, 4.0);
 
-  const bank = [
-    {
+  // Concept questions for selected shapes
+  const conceptPool = [];
+  if (targetType === 'cube') {
+    conceptPool.push({
       kind: 'mcq',
-      tag: 'Concept • Split SA',
+      tag: 'Concept • Cube Split SA',
       setup: () => applyQuizShape('cube', 2.0, 2.0, 2.0, 1.5),
       prompt: 'Splitting a cube into two halves changes its total Surface Area how?',
       options: ['Stays the same', 'Increases (+2 new cut faces)', 'Decreases'],
       correct: 1,
       tip: 'Two new flat cut faces are exposed, increasing SA.'
-    },
-    {
+    });
+  } else if (targetType === 'cylinder') {
+    conceptPool.push({
       kind: 'mcq',
       tag: 'Concept • Unfold Net',
       setup: () => applyQuizShape('cylinder', 1.5, 2.0, 3.0, 0),
-      prompt: 'Unfolding a shape into its 2D net keeps which value unchanged?',
+      prompt: 'Unfolding a cylinder into its 2D net keeps which value unchanged?',
       options: ['Total Surface Area of the faces', '3D bounding height', 'Number of curved edges'],
       correct: 0,
       tip: 'Faces unfold without changing total area.'
-    },
-    {
+    });
+  } else if (targetType === 'hemisphere') {
+    conceptPool.push({
       kind: 'mcq',
       tag: 'Concept • Hemisphere Split',
       setup: () => applyQuizShape('hemisphere', 2.0, 2.0, 2.0, 1.5),
@@ -1749,15 +1730,60 @@ function createQuizQuestion() {
       options: ['πr² (two semicircles = one circle)', '2πr²', '0'],
       correct: 0,
       tip: 'Two semicircles of radius r equal one full circle of area πr².'
-    }
-  ];
-  const pick = bank[Math.floor(Math.random() * bank.length)];
-  pick.setup();
-  return pick;
+    });
+  }
+
+  if (conceptPool.length > 0 && Math.random() < 0.35) {
+    const pick = conceptPool[Math.floor(Math.random() * conceptPool.length)];
+    pick.setup();
+    return pick;
+  }
+
+  // Calculation questions matched to targetType
+  if (quizSourceMode === 'current' && appMode === 'single') {
+    currentType = targetType;
+    geometrySelect.value = targetType;
+    applyQuizParameters(a1, a2, a3, 0);
+  } else {
+    applyQuizShape(targetType, a1, a2, a3, 0);
+  }
+
+  if (targetType === 'cube') {
+    const ans = Math.pow(a1, 3);
+    return { kind: 'calc', tag: 'Calculation • Cube V', prompt: `Cube side a = ${a1.toFixed(1)}. Find Volume V.`, answer: ans, tol: 0.15, tip: `V = ${a1.toFixed(1)}^3 = ${ans.toFixed(2)}` };
+  }
+  if (targetType === 'cuboid') {
+    const ans = a1 * a2 * a3;
+    return { kind: 'calc', tag: 'Calculation • Cuboid V', prompt: `Cuboid l = ${a1.toFixed(1)}, w = ${a2.toFixed(1)}, h = ${a3.toFixed(1)}. Find V.`, answer: ans, tol: 0.15, tip: `V = ${ans.toFixed(2)}` };
+  }
+  if (targetType === 'cylinder') {
+    const ans = Math.PI * a1 * a1 * a3;
+    return { kind: 'calc', tag: 'Calculation • Cylinder V', prompt: `Cylinder r = ${a1.toFixed(1)}, h = ${a3.toFixed(1)}. Find V.`, answer: ans, tol: 0.25, tip: `V = πr²h ≈ ${ans.toFixed(2)}` };
+  }
+  if (targetType === 'cone') {
+    const ans = (1 / 3) * Math.PI * a1 * a1 * a3;
+    return { kind: 'calc', tag: 'Calculation • Cone V', prompt: `Cone r = ${a1.toFixed(1)}, h = ${a3.toFixed(1)}. Find V.`, answer: ans, tol: 0.2, tip: `V = (1/3)πr²h ≈ ${ans.toFixed(2)}` };
+  }
+  if (targetType === 'pyramid') {
+    const ans = (1 / 3) * a1 * a1 * a3;
+    return { kind: 'calc', tag: 'Calculation • Pyramid V', prompt: `Pyramid base a = ${a1.toFixed(1)}, h = ${a3.toFixed(1)}. Find V.`, answer: ans, tol: 0.15, tip: `V = (1/3)a²h = ${ans.toFixed(2)}` };
+  }
+  if (targetType === 'triangular-prism') {
+    const ans = 0.5 * a1 * a3 * a2;
+    return { kind: 'calc', tag: 'Calculation • Tri. Prism V', prompt: `Tri. Prism b = ${a1.toFixed(1)}, h = ${a3.toFixed(1)}, L = ${a2.toFixed(1)}. Find V.`, answer: ans, tol: 0.15, tip: `V = 0.5·b·h·L = ${ans.toFixed(2)}` };
+  }
+  if (targetType === 'sphere') {
+    const ans = (4 / 3) * Math.PI * Math.pow(a1, 3);
+    return { kind: 'calc', tag: 'Calculation • Sphere V', prompt: `Sphere r = ${a1.toFixed(1)}. Find V.`, answer: ans, tol: 0.2, tip: `V = (4/3)πr³ ≈ ${ans.toFixed(2)}` };
+  }
+  const ans = (2 / 3) * Math.PI * Math.pow(a1, 3);
+  return { kind: 'calc', tag: 'Calculation • Hemisphere V', prompt: `Hemisphere r = ${a1.toFixed(1)}. Find V.`, answer: ans, tol: 0.2, tip: `V = (2/3)πr³ ≈ ${ans.toFixed(2)}` };
 }
 
 function renderQuizUI() {
   if (!currentQuizItem) return;
+  const modeLabel = quizSourceMode === 'current' ? 'Shape: Current' : 'Shape: Random';
+
   const bodyHtml = currentQuizItem.kind === 'calc'
     ? `
       <div style="display: flex; gap: 6px; margin-top: 8px;">
@@ -1774,9 +1800,12 @@ function renderQuizUI() {
     `;
 
   quickQuizCard.innerHTML = `
-    <div class="row-between" style="margin-bottom: 6px;">
+    <div class="row-between" style="margin-bottom: 6px; gap: 6px; flex-wrap: wrap;">
       <span style="font-size: 0.72rem; font-weight: 700; color: #38bdf8;">${currentQuizItem.tag}</span>
-      <span style="font-size: 0.75rem; font-weight: 700; color: #fbbf24;">Score: ${quizScore}/${quizAnswered}</span>
+      <div style="display: flex; align-items: center; gap: 6px;">
+        <button id="quizSourceModeBtn" type="button" class="btn" style="padding: 2px 7px; font-size: 0.7rem;">${modeLabel}</button>
+        <span style="font-size: 0.75rem; font-weight: 700; color: #fbbf24;">Score: ${quizScore}/${quizAnswered}</span>
+      </div>
     </div>
     <div style="font-size: 0.84rem; line-height: 1.4;">${currentQuizItem.prompt}</div>
     ${bodyHtml}
@@ -1785,6 +1814,13 @@ function renderQuizUI() {
       <button id="quizNextBtn" type="button" class="btn">Next Question →</button>
     </div>
   `;
+
+  document.getElementById('quizSourceModeBtn').addEventListener('click', () => {
+    quizSourceMode = quizSourceMode === 'current' ? 'random' : 'current';
+    checkedCurrentQuiz = false;
+    currentQuizItem = createQuizQuestion();
+    renderQuizUI();
+  });
 
   const feedbackEl = document.getElementById('quizFeedbackMsg');
   document.getElementById('quizNextBtn').addEventListener('click', () => {
@@ -1809,9 +1845,6 @@ function renderQuizUI() {
       quizAnswered += 1;
       const ok = Math.abs(val - currentQuizItem.answer) <= currentQuizItem.tol;
       if (ok) quizScore += 1;
-      feedbackEl.innerHTML = ok
-        ? `<span style="color: #34d399; font-weight: 700;">✓ Correct!</span> ${currentQuizItem.tip}`
-        : `<span style="color: #f87171; font-weight: 700;">✗ Expected ≈ ${currentQuizItem.answer.toFixed(2)}.</span> ${currentQuizItem.tip}`;
       renderQuizUI();
       document.getElementById('quizFeedbackMsg').innerHTML = ok
         ? `<span style="color: #34d399; font-weight: 700;">✓ Correct!</span> ${currentQuizItem.tip}`

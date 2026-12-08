@@ -1,104 +1,417 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GEOHOLO - Interactive 3D Geometry Learning System</title>
-  <link rel="stylesheet" href="/src/style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Geometry Lab — Volume & Surface Area</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #080e19;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .app-shell {
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .stage-pane {
+      position: relative;
+      width: 100%;
+      height: 48dvh;
+      min-height: 220px;
+      flex-shrink: 0;
+      background: #080e19;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Always-visible compact HUD on stage for both mobile & desktop */
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-metrics {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+
+    .hud-metric-item {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+
+    .hud-metric-label {
+      font-size: 0.65rem;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+
+    .hud-metric-val {
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .vol-val { color: #38bdf8; }
+    .area-val { color: #34d399; }
+
+    .hud-actions {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .hud-hint {
+      position: absolute;
+      bottom: 8px;
+      left: 10px;
+      right: 10px;
+      font-size: 0.72rem;
+      color: #94a3b8;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .panel-pane {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px 12px 16px;
+      background: #0f172a;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card {
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+    }
+
+    .row-between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #334155;
+      color: #f8fafc;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    .btn-success {
+      background: #059669;
+      border-color: #34d399;
+      color: #fff;
+    }
+
+    .btn-holo {
+      background: #7c3aed;
+      border-color: #a78bfa;
+      color: #fff;
+    }
+
+    select, input[type="number"] {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.82rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .param-group {
+      margin-top: 8px;
+    }
+
+    .param-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      margin-bottom: 3px;
+    }
+
+    .param-head input[type="number"] {
+      width: 72px;
+      padding: 3px 6px;
+      font-size: 0.78rem;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .formula-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .status-line {
+      font-size: 0.76rem;
+      color: #cbd5e1;
+      margin-top: 6px;
+    }
+
+    /* Desktop layout: side-by-side without whole-page scroll */
+    @media (min-width: 900px) {
+      .app-shell {
+        flex-direction: row;
+      }
+
+      .stage-pane {
+        flex: 1;
+        width: auto;
+        height: 100dvh;
+        border-bottom: none;
+        border-right: 1px solid #1e293b;
+      }
+
+      .panel-pane {
+        width: 390px;
+        max-width: 42vw;
+        height: 100dvh;
+        flex: none;
+        padding: 12px;
+      }
+
+      .formula-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>GEOHOLO</h1>
-      <p>Interactive 3D Geometry Learning System</p>
-    </header>
-
-    <main>
-      <section class="viewer">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-          <h2 style="margin: 0;">3D Geometry Explorer</h2>
-          <button id="holoBtn" style="background: #8b5cf6; border: none; padding: 8px 14px; border-radius: 6px; color: white; font-weight: bold; cursor: pointer;">
-            🔮 Enable Hologram Mode
-          </button>
+  <div class="app-shell">
+    <div class="stage-pane">
+      <div class="hud-top">
+        <div class="hud-metrics">
+          <div class="hud-metric-item">
+            <span id="volumeLabel" class="hud-metric-label">Total Volume</span>
+            <span id="volume" class="hud-metric-val vol-val">0.00</span>
+          </div>
+          <div class="hud-metric-item">
+            <span id="areaLabel" class="hud-metric-label">Surface Area</span>
+            <span id="area" class="hud-metric-val area-val">0.00</span>
+          </div>
         </div>
-        <div id="canvas-container"></div>
-        <p id="viewerHint">Drag to rotate. Scroll to zoom.</p>
-      </section>
 
-      <section class="controls">
-        <h2>Control Panel</h2>
+        <div class="hud-actions">
+          <button id="modeToggleBtn" type="button" class="btn btn-primary">🧪 Sandbox Lab</button>
+          <button id="quizToggleBtn" type="button" class="btn btn-success">📝 Quick Quiz</button>
+        </div>
+      </div>
 
-        <!-- Geometry Selector -->
-        <div class="control-group" style="margin-bottom: 15px;">
-          <label style="color: #38bdf8; font-weight: bold;">Select Geometry:</label>
-          <select id="geometrySelect" style="width: 100%; padding: 8px; background: #1e293b; color: white; border: 1px solid #475569; border-radius: 6px; margin-top: 5px;">
-            <option value="cube">Cube (a)</option>
-            <option value="cuboid">Cuboid (l, w, h)</option>
-            <option value="cylinder">Cylinder (r, h)</option>
-            <option value="cone">Cone (r, h)</option>
-            <option value="pyramid">Square Pyramid (a, h)</option>
-            <option value="triangular-prism">Triangular Prism (b, len, h)</option>
-            <option value="sphere">Sphere (r)</option>
+      <div id="canvas-container"></div>
+      <div id="viewerHint" class="hud-hint">Drag to rotate. Scroll to zoom.</div>
+    </div>
+
+    <div class="panel-pane">
+      <!-- Single Shape Panel -->
+      <div id="singleModePanel" class="card">
+        <div class="row-between">
+          <label for="geometrySelect" style="font-size: 0.82rem; font-weight: 600;">Shape</label>
+          <select id="geometrySelect" style="flex: 1;">
+            <option value="cube">Cube</option>
+            <option value="cuboid">Cuboid</option>
+            <option value="cylinder">Cylinder</option>
+            <option value="cone">Cone</option>
+            <option value="pyramid">Square Pyramid</option>
+            <option value="triangular-prism">Triangular Prism</option>
+            <option value="sphere">Sphere</option>
+            <option value="hemisphere">Hemisphere</option>
           </select>
         </div>
 
-        <!-- Dynamic Parameter Sliders -->
-        <div id="groupParam1" class="control-group">
-          <label id="labelParam1">Length (l): <span id="val1">2.0</span></label>
-          <input type="range" id="slider1" min="1" max="5" step="0.5" value="2">
-        </div>
-
-        <div id="groupParam2" class="control-group" style="margin-top: 10px;">
-          <label id="labelParam2">Width (w): <span id="val2">2.0</span></label>
-          <input type="range" id="slider2" min="1" max="5" step="0.5" value="2">
-        </div>
-
-        <div id="groupParam3" class="control-group" style="margin-top: 10px;">
-          <label id="labelParam3">Height (h): <span id="val3">2.0</span></label>
-          <input type="range" id="slider3" min="1" max="5" step="0.5" value="2">
-        </div>
-
-        <!-- Cube Split Separation Control -->
-        <div id="splitGroup" class="control-group" style="margin-top: 15px; display: none; background: rgba(56, 189, 248, 0.05); padding: 8px; border-radius: 6px; border: 1px dashed #38bdf8;">
-          <label>Split Separation (Cube Cut): <span id="splitVal" class="text-sky-400 font-bold">0.0</span></label>
-          <input type="range" id="splitSlider" min="0" max="2" step="0.1" value="0" class="w-full accent-sky-500 cursor-pointer">
-        </div>
-
-        <!-- Net Unfolding Control -->
-        <div id="unfoldSliderGroup" class="control-group" style="margin-top: 15px; display: none;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
-            <label style="font-size: 0.9rem; color: #38bdf8;">Unfold Progress: <span id="unfoldVal">0%</span></label>
-            <button id="unfoldBtn" style="font-size: 0.75rem; padding: 3px 8px; background: #0284c7; color: white; border: none; border-radius: 4px; cursor: pointer;">
-              📦 Unfold Net
-            </button>
+        <div class="param-group">
+          <div class="param-head">
+            <label id="labelParam1" for="slider1">Side Length (a): <span id="val1">2.0</span></label>
+            <input id="input1" type="number" step="0.1" min="0.5" max="10" value="2.0" />
           </div>
-          <input type="range" id="unfoldSlider" min="0" max="1" step="0.02" value="0">
+          <input id="slider1" type="range" min="0.5" max="10" step="0.1" value="2.0" />
         </div>
 
-        <!-- Mathematical Formula Box -->
-        <div class="formula-box" style="margin-top: 15px; padding: 10px; background: rgba(0,0,0,0.2); border-radius: 6px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
-            <p style="font-size: 0.9rem; color: #38bdf8; margin: 0;"><strong>Formula & Status:</strong></p>
-            <button id="quizBtn" style="font-size: 0.75rem; padding: 3px 8px; background: #334155; color: #e2e8f0; border: none; border-radius: 4px; cursor: pointer;">
-              Hide Answers
-            </button>
+        <div id="groupParam2" class="param-group" style="display: none;">
+          <div class="param-head">
+            <label id="labelParam2" for="slider2">Width (w): <span id="val2">2.0</span></label>
+            <input id="input2" type="number" step="0.1" min="0.5" max="10" value="2.0" />
           </div>
-          <p id="statusText" style="font-size: 0.85rem; color: #fbbf24; margin-bottom: 4px;">Status: Intact Shape</p>
-          <p id="formulaText" style="font-size: 0.85rem;">Volume = l × w × h | Area = 2(lw + wh + lh)</p>
+          <input id="slider2" type="range" min="0.5" max="10" step="0.1" value="2.0" />
         </div>
 
-        <div style="margin-top: 15px;">
-          <button id="rotateBtn">Stop Rotation</button>
-          <button id="resetBtn">Reset View</button>
+        <div id="groupParam3" class="param-group" style="display: none;">
+          <div class="param-head">
+            <label id="labelParam3" for="slider3">Height (h): <span id="val3">2.0</span></label>
+            <input id="input3" type="number" step="0.1" min="0.5" max="10" value="2.0" />
+          </div>
+          <input id="slider3" type="range" min="0.5" max="10" step="0.1" value="2.0" />
         </div>
 
-        <h2>Mathematical Analysis</h2>
-        <p>Total Volume: <strong id="volume">8.00</strong></p>
-        <p>Total Surface Area: <strong id="area">24.00</strong></p>
-      </section>
-    </main>
+        <div id="splitGroup" class="param-group">
+          <div class="param-head">
+            <label for="splitSlider">Split Separation: <span id="splitVal">0.0</span></label>
+          </div>
+          <input id="splitSlider" type="range" min="0" max="4" step="0.1" value="0" />
+        </div>
+
+        <div id="unfoldSliderGroup" class="param-group">
+          <div class="param-head">
+            <label for="unfoldSlider">Unfold Net: <span id="unfoldVal">0%</span></label>
+          </div>
+          <input id="unfoldSlider" type="range" min="0" max="1" step="0.01" value="0" />
+        </div>
+
+        <div class="btn-grid">
+          <button id="unfoldBtn" type="button" class="btn">📦 Unfold Net</button>
+          <button id="rotateBtn" type="button" class="btn">Stop Rotation</button>
+          <button id="quizBtn" type="button" class="btn">Hide Answers</button>
+          <button id="holoBtn" type="button" class="btn btn-holo">🔮 Hologram</button>
+        </div>
+        <div style="margin-top: 6px;">
+          <button id="resetBtn" type="button" class="btn" style="width: 100%;">↺ Reset View & Values</button>
+        </div>
+      </div>
+
+      <!-- Sandbox Mode Panel -->
+      <div id="sandboxModePanel" class="card" style="display: none;">
+        <div style="font-size: 0.82rem; font-weight: 700; margin-bottom: 6px;">Presets & Parts</div>
+        <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+          <button type="button" class="btn lab-preset-btn" data-preset="icecream" style="flex: 1;">🍦 Cone</button>
+          <button type="button" class="btn lab-preset-btn" data-preset="rocket" style="flex: 1;">🚀 Rocket</button>
+          <button type="button" class="btn lab-preset-btn" data-preset="house" style="flex: 1;">🏠 House</button>
+        </div>
+
+        <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+          <select id="sandboxAddSelect" style="flex: 1;">
+            <option value="hemisphere">Hemisphere</option>
+            <option value="cone">Cone</option>
+            <option value="cylinder">Cylinder</option>
+            <option value="cube">Cube</option>
+            <option value="cuboid">Cuboid</option>
+            <option value="pyramid">Square Pyramid</option>
+            <option value="triangular-prism">Triangular Prism</option>
+            <option value="sphere">Sphere</option>
+          </select>
+          <button id="addSandboxPartBtn" type="button" class="btn btn-primary">+ Add</button>
+          <button id="clearLabBtn" type="button" class="btn">Clear</button>
+        </div>
+
+        <div id="sandboxPartsList" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;"></div>
+
+        <div id="selectedPartTitle" style="font-size: 0.78rem; font-weight: 700; color: #fbbf24; margin-bottom: 6px;">
+          No shape selected
+        </div>
+
+        <div id="labDimRow1" class="param-head" style="margin-bottom: 5px;">
+          <span id="labDimLabel1">Radius (r):</span>
+          <input id="labDimInput1" type="number" step="0.1" min="0.5" max="10" value="1.5" />
+        </div>
+        <div id="labDimRow2" class="param-head" style="margin-bottom: 5px; display: none;">
+          <span id="labDimLabel2">Width (w):</span>
+          <input id="labDimInput2" type="number" step="0.1" min="0.5" max="10" value="2.0" />
+        </div>
+        <div id="labDimRow3" class="param-head" style="margin-bottom: 6px; display: none;">
+          <span id="labDimLabel3">Height (h):</span>
+          <input id="labDimInput3" type="number" step="0.1" min="0.5" max="10" value="2.0" />
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px;">
+          <label style="font-size: 0.72rem; color: #94a3b8;">X <input id="labPosX" type="number" step="0.1" style="width: 100%;" /></label>
+          <label style="font-size: 0.72rem; color: #94a3b8;">Y <input id="labPosY" type="number" step="0.1" style="width: 100%;" /></label>
+          <label style="font-size: 0.72rem; color: #94a3b8;">Z <input id="labPosZ" type="number" step="0.1" style="width: 100%;" /></label>
+        </div>
+
+        <div class="btn-grid">
+          <button id="snapAboveBtn" type="button" class="btn">⬆ Stack Top</button>
+          <button id="alignCenterBtn" type="button" class="btn">🎯 Center XZ</button>
+          <button id="rotate90Btn" type="button" class="btn">↻ Rotate 90°</button>
+          <button id="deletePartBtn" type="button" class="btn">🗑 Delete</button>
+        </div>
+      </div>
+
+      <!-- Formulas & Breakdown Card -->
+      <div class="card">
+        <div style="font-size: 0.82rem; font-weight: 700;">Formulas & Breakdown</div>
+        <div id="statusText" class="status-line">6 Faces, 12 Edges, 8 Vertices</div>
+        <div id="formulaText" class="formula-grid"></div>
+      </div>
+
+      <!-- Quick Quiz Card (Toggleable) -->
+      <div id="quickQuizCard" class="card" style="display: none;"></div>
+    </div>
   </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
